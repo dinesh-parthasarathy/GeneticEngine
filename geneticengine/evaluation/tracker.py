@@ -45,22 +45,21 @@ class ParetoFront(IndividualMemory):
         self.problem = problem
 
     def is_dominated(self, current: Individual, others: list[Individual]):
-        return all(
-            [self.problem.is_better(x.get_fitness(self.problem), current.get_fitness(self.problem)) for x in others],
-        )
+        """Whether any of the others is at least as good as current in all objectives."""
+        fitness = current.get_fitness(self.problem)
+        return any(self.problem.is_better(x.get_fitness(self.problem), fitness) for x in others)
 
     def append(self, ind) -> bool:
-        if not self.front:
-            self.front = [ind]
-        elif self.is_dominated(ind, self.front):
-            pass
-        else:
-            new_pareto_front = [ind]
-            for old in self.front:
-                if not self.is_dominated(old, new_pareto_front):
-                    new_pareto_front.append(old)
-            self.front = new_pareto_front
-        return ind in self.front
+        """Adds ind unless the front already holds an individual at least as good in all objectives
+        (this includes ties, and ind itself being registered again). Returns whether ind is on the front."""
+        if any(x is ind for x in self.front):
+            return True
+        if self.is_dominated(ind, self.front):
+            return False
+        fitness = ind.get_fitness(self.problem)
+        self.front = [x for x in self.front if not self.problem.is_better(fitness, x.get_fitness(self.problem))]
+        self.front.append(ind)
+        return True
 
     def to_list(self):
         return self.front
