@@ -67,8 +67,9 @@ class SLURMEvaluator(Evaluator):
         # Aggregate results
         fitness_results = self._aggregate_results(num_jobs)
         self._record_profile(jobid, num_jobs, t_start, t_written, t_submitted, t_done, time.time())
-        for ind, fitness in zip(new_individuals, fitness_results):
+        for ind, fitness, details in zip(new_individuals, fitness_results, self._details):
             ind.set_fitness(problem, fitness)
+            ind.metadata.update(details)  # whatever else the parser read from the output, e.g. iterations
             self.register_evaluation(ind, problem)
             yield ind
 
@@ -153,12 +154,17 @@ class SLURMEvaluator(Evaluator):
             time.sleep(self.POLL_SECONDS)
 
     def _aggregate_results(self, num_jobs: int):
-        """Aggregate fitness results from all SLURM jobs. output_parser returns the list of objective values."""
+        """Aggregate fitness results from all SLURM jobs. output_parser returns the list of objective values, or a
+        tuple (objective values, dict): the dict is stored in the individual's metadata (see self._details)."""
         fitness_results = []
+        self._details = []
         for i in range(num_jobs):
             result_file = f"{self.output_dir}/individual_out_{i}"
             if not os.path.exists(result_file):
                 print(f"WARNING: no output for individual {i} (task lost?); it is scored as a failed run.")
                 open(result_file, "w").close()
-            fitness_results.append(Fitness(self.output_parser(result_file)))
+            parsed = self.output_parser(result_file)
+            components, details = parsed if isinstance(parsed, tuple) else (parsed, {})
+            fitness_results.append(Fitness(components))
+            self._details.append(details)
         return fitness_results
