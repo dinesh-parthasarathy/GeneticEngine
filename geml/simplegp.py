@@ -7,6 +7,7 @@ from typing import TypeVar
 from geneticengine.algorithms.gp.gp import GeneticProgramming
 from geneticengine.algorithms.gp.operators.combinators import ExclusiveParallelStep
 from geneticengine.algorithms.gp.operators.combinators import ParallelStep
+from geneticengine.algorithms.gp.operators.nsga2 import NSGA2Step
 from geneticengine.algorithms.gp.operators.combinators import SequenceStep
 from geneticengine.algorithms.gp.operators.crossover import GenericCrossoverStep
 from geneticengine.algorithms.gp.operators.elitism import ElitismStep
@@ -92,7 +93,11 @@ class SimpleGP:
         mutation_probability: float = 0.01,
         crossover_probability: float = 0.9,
         selection_method: tuple[str, int | bool] = ("tournament", 5),
+        mu_plus_lambda: int | None = None,
     ):
+        """mu_plus_lambda: if set, use NSGA-II as a (mu + lambda) algorithm with this many children per generation
+        (mu is the population size) instead of the elitism/novelty/selection scheme; elitism, novelty and
+        selection_method are then ignored."""
         self.random = NativeRandomSource(seed)
         self.problem = self.process_problem(fitness_function, minimize, target_fitness)
         budget = self.build_budget(max_time, max_evaluations)
@@ -106,6 +111,7 @@ class SimpleGP:
             mutation_probability,
             crossover_probability,
             selection_method,
+            mu_plus_lambda,
         )
         recorder = self.build_recorder(
             self.problem,
@@ -127,6 +133,8 @@ class SimpleGP:
             step=step,
             tracker=recorder,
         )
+        if isinstance(step, NSGA2Step):
+            step.tracker = recorder  # lets the step log children that do not survive
 
     def search(self) -> list[Individual] | None:
         return self.gp.search()
@@ -191,8 +199,16 @@ class SimpleGP:
         mutation_probability: float,
         crossover_probability: float,
         selection_method: tuple[str, int | bool],
+        mu_plus_lambda: int | None = None,
     ):
         step: GeneticStep
+
+        if mu_plus_lambda is not None:
+            return NSGA2Step(
+                n_offspring=mu_plus_lambda,
+                crossover_probability=crossover_probability,
+                mutation_probability=mutation_probability,
+            )
 
         step = ExclusiveParallelStep(
             [GenericMutationStep(mutation_probability), GenericCrossoverStep(crossover_probability)],

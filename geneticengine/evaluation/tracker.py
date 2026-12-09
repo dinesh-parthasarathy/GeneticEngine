@@ -90,11 +90,16 @@ class ProgressTracker:
         """The elapsed time since the start in seconds."""
         return (monotonic_ns() - self.start_time) * 0.000000001  # seconds
 
-    def evaluate(self, individuals: Iterable[Individual]):
-        for ind in self.evaluator.evaluate_async(self.problem, individuals):
+    def record(self, individuals: Iterable[Individual]):
+        """Registers already evaluated individuals with the Pareto archive and the recorders."""
+        for ind in individuals:
             is_best = self.memory.append(ind)
             for recorder in self.recorders:
                 recorder.register(tracker=self, individual=ind, problem=self.problem, is_best=is_best)
+
+    def evaluate(self, individuals: Iterable[Individual]):
+        for ind in self.evaluator.evaluate_async(self.problem, individuals):
+            self.record([ind])
 
     def evaluate_single(self, individual: Individual):
         self.evaluate([individual])
